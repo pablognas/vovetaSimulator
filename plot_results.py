@@ -214,6 +214,8 @@ def plot_c1_pdr_vs_topology(records, out_dir):
         for t in layer_topos:
             recs = by_topo.get(t, [])
             m, s = mean_std(collect_pdr(recs))
+            if m > 1:
+                print(f'Warning: PDR > 1 for topology {t} in C1: {m:.4f}')
             means.append(m)
             stds.append(s)
 
@@ -603,6 +605,31 @@ def print_summary(records, out_dir='plots'):
         writer.writerows(csv_rows)
     print(f'Summary CSV saved to: {csv_path}')
 
+    # gostaria de um outro csv com os valores médios por cenário e topologia, para facilitar a análise posterior
+    csv_agg_path = os.path.join(out_dir, 'summary_agg.csv')
+    agg_rows = []
+    by_scenario_topo = group_by(records, 'scenario', 'topology')
+    for scenario, topo_dict in by_scenario_topo.items():
+        for topo, recs in topo_dict.items():
+            pdr_vals = collect_pdr(recs)
+            agg_rows.append({
+                'scenario': scenario,
+                'topology': topo,
+                'pdr_mean': np.mean(pdr_vals) if pdr_vals else '',
+                'pdr_std': np.std(pdr_vals) if pdr_vals else '',
+                'bs_resets_mean': np.mean([r.get('metrics', {}).get('bs_resets', 0) for r in recs]) if recs else '',
+                'control_overhead_mean': np.mean([r.get('metrics', {}).get('control_overhead', 0) for r in recs]) if recs else '',
+                'avg_latency_ms_mean': np.mean([r.get('metrics', {}).get('avg_latency_ms', 0) for r in recs]) if recs else '',
+                'avg_latency_ticks_mean': np.mean([r.get('metrics', {}).get('avg_latency_ticks', 0) for r in recs]) if recs else '',
+                'cycles': len(recs),
+                'count': len(pdr_vals),
+            })
+
+    with open(csv_agg_path, 'w', newline='') as f:
+        writer = csv.DictWriter(f, fieldnames=['scenario', 'topology', 'pdr_mean', 'pdr_std', 'bs_resets_mean', 'control_overhead_mean', 'avg_latency_ms_mean', 'avg_latency_ticks_mean', 'cycles', 'count'])
+        writer.writeheader()
+        writer.writerows(agg_rows)
+    print(f'Aggregated summary CSV saved to: {csv_agg_path}')
 
 # ---------------------------------------------------------------------------
 # Main
